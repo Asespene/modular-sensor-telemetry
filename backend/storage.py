@@ -5,6 +5,10 @@ import sqlite3
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "telemetry.db"
 
+#constants limit
+DEFAULT_HISTORY_LIMIT = 50
+MAX_HISTORY_LIMIT = 500
+
 #initialize or create a db file at the specific path
 def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     #makes sure the parent dir exists before SQLITE creates or opens a db file
@@ -33,6 +37,14 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
             )
             """
         )
+
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_telemetry_device_sensor_id ON telemetry_records (device_id, sensor_id, id DESC)
+            """
+        )
+
+
         conn.commit()
     finally:
         conn.close()
@@ -82,4 +94,40 @@ def get_latest_record(device_id: str, sensor_id: str, db_path: str | Path = DEFA
         return dict(row) if row is not None else None
 
     finally:
+        conn.close()
+
+#fetches a recent list of readings for a device and sensor id, we will connect this to the history endpoint later on
+#returns a list of dicts, each element represents a dict of the exact shape as the get_latest_record, so its a list of a dict that is returned by get_latest_record()
+def get_history(device_id: str, sensor_id: str, limit: int = DEFAULT_HISTORY_LIMIT, db_path: str | Path = DEFAULT_DB_PATH) -> list[dict]:
+
+    #check if the request limit is invalid, if it is raise ValueError
+    if limit <= 0:
+        raise ValueError("the limit must be > 0")
+    #based on our request of record, make sure its within the boundary of MAX_HISTORY_LIMIT
+    optimized_limit = min(limit, MAX_HISTORY_LIMIT)
+
+    conn = sqlite3.connect(db_path)
+
+    try:
+        conn.row_factory = sqlite3.Row
+        #fetch the exact row value from our table based on the condition of device and sensor and order by the id
+        cursor = conn.execute(
+            """
+                SELECT schema_version, sequence, uptime_ms, device_id, sensor_id, sensor_type, metric, unit, quality, received_at, value FROM telemetry_records
+                WHERE device_id = ? AND sensor_id = ?
+                ORDER BY id DESC LIMIT ? 
+            """,
+            (device_id, sensor_id, optimized_limit)
+        )
+        #grab each row we fetched
+        rows = cursor.fetchall()
+
+        #we need to return a list of said row dicts, so for each row in rows, place them in our list and then return them
+        result = []
+        for row in rows:
+            result.append(dict(row))
+        return result
+
+    finally:
+
         conn.close()
