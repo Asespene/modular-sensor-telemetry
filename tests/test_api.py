@@ -186,6 +186,35 @@ def test_uno_live_capture(tmp_path: Path, monkeypatch) -> None:
             assert last_record['value'] == 1023
 
 
+def test_motion_sensor_validation(tmp_path: Path, monkeypatch) -> None:
+    db_file = tmp_path / "api-test.db"
+    monkeypatch.setattr(app_module, "DB_PATH", db_file)
+
+    motion_base = {
+        "sensor_id": "motion-01",
+        "sensor_type": "motion",
+        "metric": "motion_detected",
+        "unit": "state",
+    }
+
+    with TestClient(app_module.app) as client:
+        # Valid motion reading (0 or 1) is accepted with 201 and stored under motion-01.
+        valid_res = client.post("/telemetry", json=make_payload(**motion_base, value=1))
+        assert valid_res.status_code == 201
+
+        latest_res = client.get("/devices/node-01/sensors/motion-01/latest")
+        assert latest_res.status_code == 200
+        assert latest_res.json()["value"] == 1
+
+        # Out-of-range value for motion (max is 1) is rejected with 422.
+        bad_range = client.post("/telemetry", json=make_payload(**motion_base, value=2))
+        assert bad_range.status_code == 422
+
+        # Mismatched metric for motion is rejected with 422.
+        bad_metric = client.post("/telemetry", json=make_payload(**{**motion_base, "metric": "raw_adc", "value": 0}))
+        assert bad_metric.status_code == 422
+
+
 
 
             

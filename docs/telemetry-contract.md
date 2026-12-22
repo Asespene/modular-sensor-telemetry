@@ -15,8 +15,8 @@ This document defines the minimal, sensor-neutral JSON telemetry contract (`sche
   "sequence": 0,
   "uptime_ms": 1500,
   "sensor_id": "pot-01",
-  "sensor_type": "potentiometer",
-  "metric": "raw_adc",
+  "sensor_type": ["potentiometer", "motion"],
+  "metric": ["raw_adc", "motion_detected"],
   "value": 620,
   "unit": "count",
   "quality": "ok"
@@ -54,11 +54,11 @@ Every emitted record must contain all 10 fields below:
 | `device_id` | `string` | `"node-01"` (non-empty) | Configured identifier for the microcontroller node emitting the record. |
 | `sequence` | `integer` | `>= 0` (`0, 1, 2, ...`) | Record counter starting at `0` on boot and incrementing by `1` per emitted record. |
 | `uptime_ms` | `integer` | `>= 0` | Milliseconds elapsed since the device booted (`millis()`), not wall-clock time. |
-| `sensor_id` | `string` | `"pot-01"` (non-empty) | Identifier for the specific sensor instance wired to the node. |
-| `sensor_type` | `string` | `"potentiometer"` | Hardware adapter category producing the reading. |
-| `metric` | `string` | `"raw_adc"` | What the numeric reading actually measures. |
-| `value` | `integer \| number \| null` | `0`–`1023` (for Uno ADC) or `null` | The measured sensor value when `quality` is `"ok"`, or `null` when `"unavailable"`. |
-| `unit` | `string` | `"count"` | Unit of measurement corresponding to `metric`. |
+| `sensor_id` | `string` | `"pot-01"`, `"motion-01"` (non-empty) | Identifier for the specific sensor instance wired to the node. |
+| `sensor_type` | `string` | `"potentiometer"`, `"motion"` | Hardware adapter category producing the reading. |
+| `metric` | `string` | `"raw_adc"` (`potentiometer`), `"motion_detected"` (`motion`) | What the numeric reading actually measures. |
+| `value` | `integer \| number \| null` | `0`–`1023` (`potentiometer`), `0`–`1` (`motion`), or `null` | The measured sensor value when `quality` is `"ok"`, or `null` when `"unavailable"`. |
+| `unit` | `string` | `"count"` (`potentiometer`), `"state"` (`motion`) | Unit of measurement corresponding to `metric`. |
 | `quality` | `string` | `"ok"` \| `"unavailable"` | Usability status of the current measurement. |
 
 ---
