@@ -1,4 +1,5 @@
-from backend.storage import init_db, insert_telemetry, get_latest_record
+import pytest
+from backend.storage import init_db, insert_telemetry, get_latest_record, get_history, MAX_HISTORY_LIMIT
 from pathlib import Path
 
 #helper function for initializing record dict for testing!
@@ -176,3 +177,49 @@ def test_persistence_across_reopen(tmp_path: Path) -> None:
     latestDict = get_latest_record("node-01", "pot-01", db_path)
 
     assert record == latestDict
+
+
+def test_get_history_ordering_and_limits(tmp_path: Path) -> None:
+    db_path = tmp_path / "test_telemetry.db"
+    init_db(db_path)
+
+    #make and inser record of the same device and sensor id for testing!
+    for i in range(5):
+        #this would insert 5 rows of records, with values from 0, 10, 20, 30, 40 and sequence 0, 1, 2, 3, 4
+        insert_telemetry(make_record(sequence=i, value=i * 10), db_path)
+
+    #returns the newest 3 rows, in this case the 20, 30, 40 and the 40 being the newest
+    record = get_history("node-01", "pot-01", limit=3, db_path=db_path)
+
+    assert len(record) == 3
+    assert record[0]["value"] == 40
+    assert record[1]["value"] == 30
+    assert record[2]["value"] == 20
+
+    with pytest.raises(ValueError):
+        get_history("node-01", "pot-01", limit=0, db_path=db_path)
+    
+
+def test_get_history_unknown_and_reboot(tmp_path: Path) -> None:
+    db_path = tmp_path / "test_telemetry.db"
+    init_db(db_path)
+
+    #check if fetching an unknown device gives us an empty array, if not error!
+    assert get_history("unknown", "pot-01", db_path=db_path) == []
+
+    #simulate a reboot going from seq 10 -> seq 0
+    record1 = make_record(sequence=10, uptime_ms=15000, value=800)
+    record2 = make_record(sequence=0, uptime_ms = 100, value=34)
+
+    insert_telemetry(record1, db_path=db_path)
+    insert_telemetry(record2, db_path=db_path)
+
+    rows = get_history("node-01", "pot-01", db_path=db_path)
+
+    #total amount of rows should still be 2
+    assert len(rows) == 2
+
+    #most recent data value should be 34
+    assert rows[0]["value"] == 34
+
+    assert rows[1]["value"] == 800
