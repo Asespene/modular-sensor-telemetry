@@ -9,72 +9,52 @@ void setAllLeds(uint8_t state) {
     }
 }
 
-
 int currentMotionState = LOW;
 int prevMotionState = LOW;
 
+unsigned long lastPrintTime = 0;
+const unsigned long INTERVAL_PRINTING = 1000;
+unsigned long sequence = 0;
 
-//cases of a motion sensor if HIGH motion is detetced
-
-// LOW -> HIGH 
+// Emit a v1 contract JSON line for the motion sensor.
+void emitTelemetry(int value, unsigned long uptimeMs) {
+    char jsonBuffer[256];
+    int written = snprintf(
+        jsonBuffer,
+        sizeof(jsonBuffer),
+        "{\"schema_version\":1,\"device_id\":\"node-01\",\"sequence\":%lu,"
+        "\"uptime_ms\":%lu,\"sensor_id\":\"motion-01\",\"sensor_type\":\"motion\","
+        "\"metric\":\"motion_detected\",\"value\":%d,\"unit\":\"state\",\"quality\":\"ok\"}",
+        sequence,
+        uptimeMs,
+        value
+    );
+    if (written > 0 && static_cast<size_t>(written) < sizeof(jsonBuffer)) {
+        Serial.println(jsonBuffer);
+        sequence++;
+    }
+}
 
 void setup() {
     Serial.begin(9600);
-
-    //the pin takes in sensor data and it is powered by the VCC
     pinMode(MotionSensorPin, INPUT);
 
-    for (uint8_t pin: ledPins) {
+    for (uint8_t pin : ledPins) {
         pinMode(pin, OUTPUT);
     }
-    delay(500);
-
-
+    delay(1500);
 }
 
-//the current time from the start of the program
-unsigned long lastPrintTime = 0;
-//the time i want each time a print occurs
-const unsigned long INTERVAL_PRINTING = 1000;
-
 void loop() {
-    // Main firmware loop
-
     unsigned long now = millis();
-
     currentMotionState = digitalRead(MotionSensorPin);
 
-    //cases for motion sensing, this case is only for movement detetced which is if its going from LOW -> HIGH
-   
-    //movement case, going from LOW to HIGH
-    if (currentMotionState == HIGH && prevMotionState == LOW) {
-        Serial.println("New Movement is detected!");
-        setAllLeds(HIGH);
-
+    bool stateChanged = (currentMotionState != prevMotionState);
+    if (stateChanged || (now - lastPrintTime >= INTERVAL_PRINTING)) {
         lastPrintTime = now;
+        setAllLeds(currentMotionState);
+        emitTelemetry(currentMotionState == HIGH ? 1 : 0, now);
     }
-    //stopped moving case, going from HIGH to LOW
-    else if (currentMotionState == LOW && prevMotionState == HIGH) {
-        Serial.println("Movement is ending!");
-        setAllLeds(LOW);
 
-        lastPrintTime = now;
-
-    }
-    else if (now - lastPrintTime >= INTERVAL_PRINTING) {
-        lastPrintTime = now;
-        if (currentMotionState == HIGH && prevMotionState == HIGH) {
-            Serial.println("Still Moving!");
-            setAllLeds(HIGH);
-        }
-         //continious movement HIGH -> HIGH
-        else if (currentMotionState == LOW && prevMotionState == LOW) {
-            Serial.println("Idling!");
-            setAllLeds(LOW);
-        } 
-    }
-   
     prevMotionState = currentMotionState;
-
-    
 }

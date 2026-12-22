@@ -1,7 +1,6 @@
 # PlatformIO + VS Code + Arduino IDE Complete Setup & Architecture Guide
 
-> **Purpose of this Document**: This guide documents the complete embedded development environment configured on this machine (**Ubuntu 24.04 LTS**). It is structured both as a practical reference manual for you and as a rich context document that you can feed to any LLM so it understands your exact system architecture, helper scripts, file paths, compiler toolchains, and workflow.
-
+> **Purpose of this Document**: This guide documents the complete embedded development environment configured on this machine (**Ubuntu 24.04 LTS**). It is structured both as a practical reference manual for you and as a rich context document that you can feed to any LLM so it understands your exact system architecture, helper scripts, file paths, compiler toolchains, and workflo
 ---
 
 ## 1. System & Environment Profile (LLM Context Block)
@@ -14,7 +13,7 @@
   - `platformio.platformio-ide` (PlatformIO IDE GUI & task runner)
   - `ms-vscode.cpptools` & `ms-vscode.cpptools-extension-pack` (C/C++ IntelliSense, debugging, code navigation)
 - **PlatformIO Core Installation**:
-  - Isolated Virtual Environment: `/home/sangelojas/.platformio/penv` (Python 3.12)
+  - Isolated Virtual Environment: `/home/s proangelojas/.platformio/penv` (Python 3.12)
   - PlatformIO Core Version: `6.2.0`
   - CLI Symlinks in `PATH` (`/home/sangelojas/.local/bin`):
     - `/home/sangelojas/.local/bin/pio` -> `~/.platformio/penv/bin/pio`

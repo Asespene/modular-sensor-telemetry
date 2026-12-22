@@ -18,12 +18,14 @@ REQUIRED_FIELDS = [
 
 #check if each keys contain these certain values since our key values must be these.
 SUPPORTED_SCHEMA_VERSION = 1
-SUPPORTED_SENSOR_TYPE = "potentiometer"
-SUPPORTED_METRIC = "raw_adc"
-SUPPORTED_UNIT = "count"
 ALLOWED_QUALITIES = {"ok", "unavailable"}
-ADC_MIN = 0
-ADC_MAX = 1023
+
+#dictionary for sensor specs supported
+SENSOR_SPECS = {
+    "potentiometer": {"metric": "raw_adc", "unit": "count", "min": 0, "max": 1023},
+    "motion": {"metric": "motion_detected", "unit": "state", "min": 0, "max": 1},
+}
+
 
 
 
@@ -55,6 +57,8 @@ def describe_value(value) -> str:
 #takes in a telemetry record, validate it and returns any errors in a list. If no error, return empty
 def validate_record(record) -> list[str]:
     errors = []
+
+    spec = None
 
     #check if the record is a JSON object, otherwise known as containing key value pairs(dictionary)
     if (not isinstance(record, dict)):
@@ -105,26 +109,27 @@ def validate_record(record) -> list[str]:
         if (record['sensor_id'].strip() == ""):
             errors.append("sensor_id must be a non-empty string.")
 
-    #check sensor type
+    #check sensor type and look up its contract spec
     if (not isinstance(record['sensor_type'], str)):
         errors.append(f"sensor_type must be a string; received {describe_value(record['sensor_type'])}.")
     else:
-        if (record['sensor_type'] != SUPPORTED_SENSOR_TYPE):
-            errors.append(f"sensor_type must be '{SUPPORTED_SENSOR_TYPE}'; received {json.dumps(record['sensor_type'])}.")
+        spec = SENSOR_SPECS.get(record['sensor_type'])
+        if (spec is None):
+            errors.append(f"sensor_type must be one of {sorted(SENSOR_SPECS)}; received {json.dumps(record['sensor_type'])}.")
 
     #check metric
     if (not isinstance(record['metric'], str)):
         errors.append(f"metric must be a string; received {describe_value(record['metric'])}.")
     else:
-        if (record['metric'] != SUPPORTED_METRIC):
-            errors.append(f"metric must be '{SUPPORTED_METRIC}'; received {json.dumps(record['metric'])}.")
+        if (spec is not None and record['metric'] != spec['metric']):
+            errors.append(f"metric must be '{spec['metric']}'; received {json.dumps(record['metric'])}.")
 
     #check unit
     if (not isinstance(record['unit'], str)):
         errors.append(f"unit must be a string; received {describe_value(record['unit'])}.")
     else:
-        if (record['unit'] != SUPPORTED_UNIT):
-            errors.append(f"unit must be '{SUPPORTED_UNIT}'; received {json.dumps(record['unit'])}.")
+        if (spec is not None and record['unit'] != spec['unit']):
+            errors.append(f"unit must be '{spec['unit']}'; received {json.dumps(record['unit'])}.")
 
     #check quality
     if (not isinstance(record['quality'], str)):
@@ -143,9 +148,11 @@ def validate_record(record) -> list[str]:
             #check if value is an int/float and not a bool
             if (not is_number):
                 errors.append(f"value must be numeric for quality 'ok'; received {describe_value(record['value'])}.")
-            elif (not math.isfinite(record['value']) or record['value'] < ADC_MIN or record['value'] > ADC_MAX):
-                #make sure it's finite and within range
-                errors.append(f"value must be between {ADC_MIN} and {ADC_MAX} for quality 'ok'; received {record['value']}.")
+            elif (not math.isfinite(record['value'])):
+                errors.append(f"value must be finite for quality 'ok'; received {record['value']}.")
+            elif (spec is not None and (record['value'] < spec['min'] or record['value'] > spec['max'])):
+                #make sure it's within the sensor's allowed range
+                errors.append(f"value must be between {spec['min']} and {spec['max']} for quality 'ok'; received {record['value']}.")
     elif (record['quality'] == "unavailable"):
         #if quality is unavailable then value must be None
         if (record['value'] is not None):
