@@ -81,3 +81,14 @@ Every emitted record must contain all 10 fields below:
 6. **Deferred Features (Out of Scope for Milestone B/C):**
    - **Boot Identification & Deduplication:** `boot_id` and duplicate-record suppression on the backend are deferred until networked/ESP32 delivery.
    - **Additional Sensors & Derived Classifications:** Support for the VL53L1X distance sensor, rain module (`RainDropModule`), ultrasonic sensor, and optional derived state fields (such as proximity classifications from `proximity.c`) will be layered on after this baseline pipeline is verified end to end.
+
+
+---
+
+## 4. History Query & Retention Policy
+
+- **Endpoint:** `GET /devices/{device_id}/sensors/{sensor_id}/history`
+- **Ordering:** Newest-first by insertion `id` (`ORDER BY id DESC`), independent of `sequence` or `uptime_ms` resets on device reboot.
+- **Pagination / Bounds:** `limit` query parameter defaults to `50` and is bounded to `1 <= limit <= 500` (out-of-range values return `422`).
+- **Unknown / Empty Pair:** Returns `404` when no records exist for `(device_id, sensor_id)` (matching `GET .../latest`).
+- **Retention:** Append-only SQLite storage; unbounded retention is accepted for now until a pruning rule is needed.
