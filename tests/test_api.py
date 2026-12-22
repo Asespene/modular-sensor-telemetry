@@ -215,8 +215,76 @@ def test_motion_sensor_validation(tmp_path: Path, monkeypatch) -> None:
         assert bad_metric.status_code == 422
 
 
+#so if we are accessing an unknown sensor and device we should get a 404
+def test_unknown_empty_pair(tmp_path: Path, monkeypatch) -> None:
+    db_file = tmp_path / "api-test.db"
+    monkeypatch.setattr(app_module, "DB_PATH", db_file)
+
+    with TestClient(app_module.app) as client:
+        #fetch from an empty db -> return 404
+        emptyHistoryResponse = client.get("/devices/node-01/sensors/pot-01/history")
+
+        #also since its invalid the status code should be 404
+        assert emptyHistoryResponse.status_code == 404
 
 
-            
+
+        #now we test a populated DB
+        client.post("/telemetry", json=make_payload())
+        client.post("/telemetry", json=make_payload(value=10))
+        client.post("/telemetry", json=make_payload(value=20))
+        client.post("/telemetry", json=make_payload(value=30))
+        client.post("/telemetry", json=make_payload(value=40))
+
+        historyResponse = client.get("/devices/node-01/sensors/pot-01/history")
+
+        assert historyResponse.status_code == 200
+        assert len(historyResponse.json()) == 5
+
+        #check if the same newest order of history is valid
+        result = []
+        for r in historyResponse.json():
+            result.append(r["value"])
+
+        #the oldest value is the empty make_payload() with the default value of 331 and the newest one is the one with value=40
+        assert result == [40, 30, 20, 10, 331]
+
+
+        #now test with limit
+        historyLimit2Response = client.get("/devices/node-01/sensors/pot-01/history?limit=2")
+        #must be valid, sice our db is non empty
+        assert historyLimit2Response.status_code == 200
+
+        limit2Result = []
+        for r in historyLimit2Response.json():
+            limit2Result.append(r["value"])
+        #should only return the 2 newest which is 40 and 30
+        assert limit2Result == [40, 30]
+
+
+        #test an invalid limit of 0 and 501
+        historyLimit0Response = client.get("/devices/node-01/sensors/pot-01/history?limit=0")
+        historyLimit501Response = client.get("/devices/node-01/sensors/pot-01/history?limit=501")
+
+        #validates the Query function returning 422 once we violate that our limit must be < 1 or 500 >
+        assert historyLimit0Response.status_code == 422
+
+        assert historyLimit501Response.status_code == 422
+
+        #reboot tests, check if the order is correct since we start with a higher sequence then add a lower sequence
+        client.post("/telemetry", json=make_payload(sequence=10))
+        client.post("/telemetry", json=make_payload(sequence=0))
+
+        historyRebootResponse = client.get("/devices/node-01/sensors/pot-01/history?limit=2")
+
+        rebootResult = []
+        for r in historyRebootResponse.json():
+            rebootResult.append(r["sequence"])
+
+        #even though we posted 10 and then 0 first in sequence, based on the sequence number or a simulated reboot the 0 seq is the latest
+        assert rebootResult == [0, 10] 
+
+
+
 
 

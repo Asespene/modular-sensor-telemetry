@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import JSONResponse
 
 from contextlib import asynccontextmanager
 
 from backend.validation import validate_record
-from backend.storage import DEFAULT_DB_PATH, init_db, insert_telemetry, get_latest_record
+from backend.storage import DEFAULT_DB_PATH, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT, init_db, insert_telemetry, get_latest_record, get_history
+
 
 DB_PATH = DEFAULT_DB_PATH
 
@@ -62,11 +63,23 @@ async def writeTelemetryRecord(request: Request):
 #read door to our backend.
 #fetch the latest record row of the specific sensor/device
 @app.get("/devices/{device_id}/sensors/{sensor_id}/latest")
-async def fetchLatestTelemtry(device_id: str, sensor_id: str) -> dict:
+async def fetchTelemetryLatest(device_id: str, sensor_id: str) -> dict:
     latestRecord = get_latest_record(device_id, sensor_id, DB_PATH)
 
     if (not latestRecord):
         raise HTTPException(status_code=404, detail="Record Data Not Found!")
 
     return latestRecord
+
+
+#endpoint for our get history function from storage.py
+#Query function results into a 422 since its a FastApi exception when it violates the condition inside our int = Query()
+@app.get("/devices/{device_id}/sensors/{sensor_id}/history")
+async def fetchTelemetryHistory(device_id: str, sensor_id: str, limit: int = Query(default=DEFAULT_HISTORY_LIMIT, ge=1, le=MAX_HISTORY_LIMIT)) -> list[dict]:
+    historyRecord = get_history(device_id, sensor_id, limit, DB_PATH)
+
+    if (not historyRecord):
+        raise HTTPException(status_code=404, detail="Record Data Not Found!")
+
+    return historyRecord
 
