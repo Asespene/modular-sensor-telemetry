@@ -24,6 +24,7 @@ ALLOWED_QUALITIES = {"ok", "unavailable"}
 SENSOR_SPECS = {
     "potentiometer": {"metric": "raw_adc", "unit": "count", "min": 0, "max": 1023},
     "motion": {"metric": "motion_detected", "unit": "state", "min": 0, "max": 1},
+    "rain": {"metric": "rain_detected", "unit": "state", "min": 0, "max": 1},
 }
 
 

@@ -1,6 +1,9 @@
 #include <Arduino.h>
 
 #define ANALOG_PIN A0
+#define RAIN_DO_PIN 10
+#define RAIN_POWER_PIN 9
+#define MOTION_PIN 8
 
 extern "C" {
   #include "proximity.h"
@@ -43,16 +46,25 @@ typedef struct {
 } TelemetryRecord;
 
 bool transformToJson(const TelemetryRecord* record, char* buffer, size_t bufferSize);
+void emitReading(TelemetryRecord* record, SensorReading reading);
 
 SensorReading readPotentiometer(uint8_t pin);
+SensorReading readRainSensor(uint8_t doPin, uint8_t powerPin);
+SensorReading readMotionSensor(uint8_t pin);
 
 SensorReading unavailableTest();
 
 //instantiate a current record struct as a hard coded test
 static TelemetryRecord currentRecord;
+static TelemetryRecord rainRecord;
+static TelemetryRecord motionRecord;
 
 void setup() {
   Serial.begin(9600);
+
+  pinMode(RAIN_DO_PIN, INPUT);
+  pinMode(RAIN_POWER_PIN, OUTPUT);
+  pinMode(MOTION_PIN, INPUT);
 
   delay(1500);
   
@@ -64,30 +76,42 @@ void setup() {
   currentRecord.metric = "raw_adc";
   currentRecord.unit = "count";
   currentRecord.sequence = 0;
+
+  rainRecord.schema_version = 1;
+  rainRecord.device_id = "node-01";
+  rainRecord.sensor_id = "rain-01";
+  rainRecord.sensor_type = "rain";
+  rainRecord.metric = "rain_detected";
+  rainRecord.unit = "state";
+  rainRecord.sequence = 0;
+
+  motionRecord.schema_version = 1;
+  motionRecord.device_id = "node-01";
+  motionRecord.sensor_id = "motion-01";
+  motionRecord.sensor_type = "motion";
+  motionRecord.metric = "motion_detected";
+  motionRecord.unit = "state";
+  motionRecord.sequence = 0;
 }
 
 void loop() {
-
-  SensorReading reading = readPotentiometer(ANALOG_PIN);
-
-  //live sensor data being read
-  currentRecord.value = reading.value;
-  //returns the elapsed number of time in milliseconds when the Arduino board began running
-  currentRecord.uptime_ms = millis();
-  
-  currentRecord.quality = reading.is_valid ? "ok" : "unavailable";
-
-  char jsonBuffer[256];
-  bool writeStatus = transformToJson(&currentRecord, jsonBuffer, sizeof(jsonBuffer));
-  
-  if (writeStatus) {
-    Serial.println(jsonBuffer);
-    currentRecord.sequence++;
-  }
-
+  //emitReading(&currentRecord, readPotentiometer(ANALOG_PIN));
+  //emitReading(&rainRecord, readRainSensor(RAIN_DO_PIN, RAIN_POWER_PIN));
+  emitReading(&motionRecord, readMotionSensor(MOTION_PIN));
 
   delay(1000);
+}
 
+void emitReading(TelemetryRecord* record, SensorReading reading) {
+  record->value = reading.value;
+  record->uptime_ms = millis();
+  record->quality = reading.is_valid ? "ok" : "unavailable";
+
+  char jsonBuffer[256];
+  if (transformToJson(record, jsonBuffer, sizeof(jsonBuffer))) {
+    Serial.println(jsonBuffer);
+    record->sequence++;
+  }
 }
 
 
@@ -101,9 +125,49 @@ SensorReading readPotentiometer(uint8_t pin) {
   }
 }
 
+
+SensorReading readRainSensor(uint8_t doPin, uint8_t powerPin) {
+  //powers the sensor board during the reading, activate it so the board can read data
+  digitalWrite(powerPin, HIGH);
+  //let the board stabilize first
+  delay(10);
+
+  int doPinState = digitalRead(doPin);
+
+
+  digitalWrite(powerPin, LOW);
+
+  //if the reading is LOW -> RAIN
+  //if the reading is HIGH -> DRY since the pad is dry so return {0, true}
+  //the second paramater just means if the data is valid
+  if (doPinState == LOW) {
+    return {1, true};
+  }
+  else if (doPinState == HIGH) {
+    return {0, true};
+  } else {
+    return {0, false};
+  }
+ 
+}
+
 //test the unavailable case
 SensorReading unavailableTest() {
   return {0, false};
+}
+
+SensorReading readMotionSensor(uint8_t pin) {
+  uint8_t pinState = digitalRead(pin);
+
+  if (pinState == HIGH) {
+    return {1, true};
+  }
+  else if (pinState == LOW) {
+    return {0, true};
+  }
+  else {
+    return {0, false};
+  }
 }
 
 
@@ -160,3 +224,5 @@ bool transformToJson(const TelemetryRecord* record, char* buffer, size_t bufferS
     return true;
   }
 }
+
+

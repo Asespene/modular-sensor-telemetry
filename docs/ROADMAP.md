@@ -22,7 +22,7 @@ No uniqueness constraint on (device_id, sequence).
 
 Core logic must be testable in CI without hardware.
 
-Done so far (per your reports). Uno potentiometer, Serial JSON contract, 25-record capture validated, FastAPI ingestion, SQLite storage, storage and API tests, and CI on GitHub Actions (PR #15 merged).
+Done so far. Uno potentiometer, Serial JSON contract, 25-record capture validated, FastAPI ingestion, SQLite storage, storage and API tests, CI on GitHub Actions (PR #15), Serial-to-HTTP bridge and tests (PR #16–#17), and history query and endpoint (PR #18–#19).
 
 2. Library choices
 Purpose	Choice	Version (checked 2026-12-14)	Why this over alternatives
@@ -69,7 +69,7 @@ modular-sensor-telemetry/
     test_serial_bridge.py
   frontend/                   # later
 4. Milestones
-M1: Serial-to-HTTP bridge (current)
+M1: Serial-to-HTTP bridge (done)
 Data flow. Open serial port, wait for the Uno reset, clear the input buffer, read one line at a time, parse it, POST it to /telemetry, log the outcome, and repeat. On any failure, log it and continue.
 
 Standard pattern. Split I/O from logic: a pure parser, a forwarder that takes an injected HTTP client, and a thin loop that wires them together.
@@ -88,7 +88,7 @@ With the backend running, turning the potentiometer changes the /latest response
 
 Records stored from the bridge match what the validator accepts offline.
 
-M2: Backend hardening and history
+M2: Backend hardening and history (done)
 Data flow. Add a history query: filter by (device_id, sensor_id), order by id descending, apply a limit, and return rows newest first. Add the supporting index on (device_id, sensor_id, id DESC).
 
 Standard pattern. Append-only event table with an index matched to the read query, and a bounded limit on every list endpoint.
@@ -105,7 +105,7 @@ Unknown pair returns an empty list or 404, as documented in the contract file.
 
 Tests cover ordering after a simulated reboot, where sequence goes backward.
 
-M3: Second and third sensors (VL53L1X, rain module)
+M3: Second and third sensors (VL53L1X, rain module) (current)
 Data flow. Each sensor driver returns a SensorReading (value plus validity). The record builder adds identity and metadata. The serializer emits one JSON line per reading.
 
 Standard pattern. Hardware abstraction through one small reading type, so adding a sensor adds a driver and not a new pipeline.

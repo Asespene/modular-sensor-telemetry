@@ -152,7 +152,7 @@ gcc -Wall -Wextra -std=c11 proximity.c test_proximity.c -o test && ./test
 - [x] **Milestone B — Telemetry Contract (v1):** Locked 10-field JSON schema, quality/value rules, and sequence semantics.
 - [x] **Milestone C — Modular Firmware JSON Output:** Implemented `SensorReading` boundary, `readPotentiometer()`, and safe `transformToJson()` over Serial.
 - [x] **Milestone D — Python Validator & Live Uno Capture:** Built `tools/validate_telemetry.py`, test fixtures, and validated a 25-record live Uno potentiometer sweep (`tests/fixtures/uno-live-capture.ndjson`).
-- [ ] **Milestone E/F — FastAPI Ingestion & SQLite Persistence (In Progress):** Shared `backend/validation.py`, `POST /telemetry`, SQLite `backend/storage.py`, `GET /devices/{device_id}/sensors/{sensor_id}/latest`, and `pytest` coverage.
-- [ ] **Milestone G — Live Producer Bridge:** Stream real-time records via a Serial-to-HTTP bridge (and later ESP32 over Wi-Fi).
+- [x] **Milestone E/F — FastAPI Ingestion & SQLite Persistence:** Shared `backend/validation.py`, `POST /telemetry`, SQLite `backend/storage.py`, `GET /devices/{device_id}/sensors/{sensor_id}/latest`, `GET /devices/{device_id}/sensors/{sensor_id}/history`, and `pytest` coverage.
+- [ ] **Milestone G — Live Producer Bridge (In Progress):** Stream real-time records via the tested Serial-to-HTTP bridge (`tools/serial_bridge.py`); ESP32 over Wi-Fi planned.
 - [ ] **Milestone H — Live React/TypeScript Dashboard:** Modular sensor cards, freshness tracking (`ONLINE` / `STALE` / `OFFLINE`), and WebSocket updates.
 - [ ] **Milestone I — Second Sensor Adapter & Cloud Deployment:** Add a second verified sensor and deploy to Render.
