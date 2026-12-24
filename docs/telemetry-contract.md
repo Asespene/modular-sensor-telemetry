@@ -54,11 +54,11 @@ Every emitted record must contain all 10 fields below:
 | `device_id` | `string` | `"node-01"` (non-empty) | Configured identifier for the microcontroller node emitting the record. |
 | `sequence` | `integer` | `>= 0` (`0, 1, 2, ...`) | Record counter starting at `0` on boot and incrementing by `1` per emitted record. |
 | `uptime_ms` | `integer` | `>= 0` | Milliseconds elapsed since the device booted (`millis()`), not wall-clock time. |
-| `sensor_id` | `string` | `"pot-01"`, `"motion-01"` (non-empty) | Identifier for the specific sensor instance wired to the node. |
-| `sensor_type` | `string` | `"potentiometer"`, `"motion"` | Hardware adapter category producing the reading. |
-| `metric` | `string` | `"raw_adc"` (`potentiometer`), `"motion_detected"` (`motion`) | What the numeric reading actually measures. |
-| `value` | `integer \| number \| null` | `0`–`1023` (`potentiometer`), `0`–`1` (`motion`), or `null` | The measured sensor value when `quality` is `"ok"`, or `null` when `"unavailable"`. |
-| `unit` | `string` | `"count"` (`potentiometer`), `"state"` (`motion`) | Unit of measurement corresponding to `metric`. |
+| `sensor_id` | `string` | `"pot-01"`, `"motion-01"`, `"rain-01"` (non-empty) | Identifier for the specific sensor instance wired to the node. |
+| `sensor_type` | `string` | `"potentiometer"`, `"motion"`, `"rain"` | Hardware adapter category producing the reading. |
+| `metric` | `string` | `"raw_adc"` (`potentiometer`), `"motion_detected"` (`motion`), `"rain_detected"` (`rain`) | What the numeric reading actually measures. |
+| `value` | `integer \| number \| null` | `0`–`1023` (`potentiometer`), `0`–`1` (`motion`, `rain`), or `null` | The measured sensor value when `quality` is `"ok"`, or `null` when `"unavailable"`. |
+| `unit` | `string` | `"count"` (`potentiometer`), `"state"` (`motion`, `rain`) | Unit of measurement corresponding to `metric`. |
 | `quality` | `string` | `"ok"` \| `"unavailable"` | Usability status of the current measurement. |
 
 ---
@@ -78,7 +78,9 @@ Every emitted record must contain all 10 fields below:
    - When `quality` is `"ok"`, `value` **must** be a valid number (e.g., `0`–`1023` for the Uno's 10-bit ADC) and must never be `null`.
    - When `quality` is `"unavailable"`, `value` **must** be `null` (never a fake numeric fallback like `0` or `-1`).
    - Note that a record with `"quality": "unavailable"` and `"value": null` is still a **valid telemetry message** describing an unavailable sensor reading.
-6. **Deferred Features (Out of Scope for Milestone B/C):**
+6. **Digital Rain State Polarity:**
+   - For `"sensor_type": "rain"`, `"value": 1` means rain is detected and `"value": 0` means dry (the firmware driver inverts active-low `DO` hardware signals before serializing).
+7. **Deferred Features (Out of Scope for Milestone B/C):**
    - **Boot Identification & Deduplication:** `boot_id` and duplicate-record suppression on the backend are deferred until networked/ESP32 delivery.
    - **Additional Sensors & Derived Classifications:** Support for the VL53L1X distance sensor, rain module (`RainDropModule`), ultrasonic sensor, and optional derived state fields (such as proximity classifications from `proximity.c`) will be layered on after this baseline pipeline is verified end to end.
 
