@@ -1,9 +1,11 @@
+import argparse
+import json
 import time
+from typing import Any
+
 import httpx
 import serial
-import json
-
-from typing import Any
+from serial.tools import list_ports
 
 
 #open the bridge between the serial port -> backend. SO we are connecting the incoming data from the src main LOOP and then sending it over
@@ -96,3 +98,33 @@ def forward_record(record: dict[str, Any], client: httpx.Client, url: str = "/te
     else:
         print(f"{response.status_code} : {response.text}")
         return False
+
+
+def find_serial_port() -> str | None:
+    """Return the first likely microcontroller USB serial port, or None."""
+    for port in list_ports.comports():
+        device = port.device or ""
+        if device.startswith("/dev/ttyACM") or device.startswith("/dev/ttyUSB"):
+            return device
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Forward microcontroller JSON lines to FastAPI.")
+    parser.add_argument("--port", help="Serial port path (auto-detected if omitted)")
+    parser.add_argument("--baudrate", type=int, default=9600)
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
+    args = parser.parse_args()
+
+    port = args.port or find_serial_port()
+    if not port:
+        print("No microcontroller detected on /dev/ttyACM* or /dev/ttyUSB*.")
+        return 1
+
+    print(f"Connecting bridge to {port} -> {args.url}")
+    open_bridge(port=port, baudrate=args.baudrate, base_url=args.url)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

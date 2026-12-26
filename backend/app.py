@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 
 
-from fastapi import FastAPI, HTTPException, Request, Query
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import JSONResponse
 
 from contextlib import asynccontextmanager
 
 from backend.validation import validate_record
 from backend.storage import DEFAULT_DB_PATH, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT, init_db, insert_telemetry, get_latest_record, get_history
+from backend.ws_manager import ConnectionManager
 
 
 DB_PATH = DEFAULT_DB_PATH
@@ -56,6 +57,8 @@ async def writeTelemetryRecord(request: Request):
     #insert the validated and accepted record and of course the index of the row we just inserted
     latestRow = insert_telemetry(accepted_record, DB_PATH)
 
+    #send the accepted json over the socket
+    await manager.broadcast(accepted_record)
     
     return JSONResponse(status_code=201, content={"row_id": latestRow, "accepted_record": accepted_record})
 
@@ -82,4 +85,22 @@ async def fetchTelemetryHistory(device_id: str, sensor_id: str, limit: int = Que
         raise HTTPException(status_code=404, detail="Record Data Not Found!")
 
     return historyRecord
+
+
+#WS endpoint, where clients requests to be in the active connection
+manager = ConnectionManager()
+
+@app.websocket("/ws")
+async def webSocket_endpoint(websocket: WebSocket) -> None:
+    await manager.connect(websocket)
+
+    try:
+        while manager.active_connections is not None:
+            #incoming record from our client
+            data = await websocket.receive_json()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
+        
+
 
