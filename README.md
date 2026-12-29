@@ -1,35 +1,47 @@
 # Modular Sensor Telemetry Platform
 
-An end-to-end embedded-to-web telemetry system built around a shared JSON measurement contract, modular firmware sensor adapters, a Python/FastAPI ingestion backend with SQLite persistence, and a planned live React/TypeScript dashboard.
+This project is an end-to-end embedded telemetry system.
+It connects microcontroller sensors to a Python backend and a live React web dashboard.
 
-The architecture decouples **sensor acquisition** (`SensorReading`) from **envelope serialization** (`transformToJson`), **contract validation** (`backend/validation.py`), **persistent storage** (`backend/storage.py`), and **visualization** so new sensors and boards can plug into the same pipeline without rewriting downstream layers.
+The architecture separates five layers:
+
+1. **Sensor acquisition** (`SensorReading`) in `firmware/src/main.cpp`
+2. **JSON serialization** (`transformToJson`) over USB Serial
+3. **Contract validation** (`validate_record`) in `backend/validation.py`
+4. **Data storage** (`telemetry.db`) in `backend/storage.py`
+5. **Live visualization** in `frontend/`
 
 ---
 
-## End-to-End Architecture
+## Architecture
 
 ```text
-Physical Sensor (Potentiometer verified; VL53L1X / Rain module planned)
+Physical Sensors (Potentiometer, Motion PIR, Rain Drop Module)
       │
       ▼
-Firmware Sensor Adapter (firmware/src/main.cpp)
-      ├── readPotentiometer() -> SensorReading { value, is_valid }
+Firmware Sensor Adapters (firmware/src/main.cpp — Arduino Uno / PlatformIO)
+      ├── readPotentiometer() / readMotionSensor() / readRainSensor() -> SensorReading
       ├── Envelope assembly (device_id, sensor_id, sequence, uptime_ms, quality)
-      └── transformToJson() -> 1 NDJSON line/sec over Serial (ESP32 Wi-Fi planned)
+      └── transformToJson() -> 1 NDJSON line/sec over USB Serial
       │
       ▼
-Contract Validation & Ingestion (backend/ & tools/)
-      ├── Shared contract rules: backend/validation.py (validate_record)
-      ├── CLI batch validator:   tools/validate_telemetry.py
-      └── HTTP ingestion API:    POST /telemetry (stamps UTC received_at)
+Serial-to-HTTP Bridge (tools/serial_bridge.py)
+      ├── Detects /dev/ttyACM* or /dev/ttyUSB*
+      ├── Parses NDJSON lines and sends POST /telemetry
+      └── Logs errors without stopping on bad lines
       │
       ▼
-Persistent Storage (backend/storage.py — SQLite)
-      ├── Stores accepted records (never stores rejected payloads)
-      └── Queries latest state:  GET /devices/{device_id}/sensors/{sensor_id}/latest
+Backend Server (backend/)
+      ├── Shared contract rules: backend/validation.py
+      ├── FastAPI REST + WebSocket server: backend/app.py (port 8000)
+      ├── SQLite database: backend/storage.py (telemetry.db)
+      └── WebSocket manager: backend/ws_manager.py (WS /ws)
       │
       ▼
-Live Dashboard (Planned — React + TypeScript + WebSockets)
+Web Dashboard (frontend/ — React + TypeScript + Vite on port 5173)
+      ├── Loads initial data from REST (/api/sensors/latest and /history)
+      ├── Receives live updates from WebSocket (/ws)
+      └── Shows sensor cards, sparklines, filters, and pinned tabs
 ```
 
 ---
@@ -38,37 +50,39 @@ Live Dashboard (Planned — React + TypeScript + WebSockets)
 
 ```text
 .
-├── README.md
-├── PLATFORMIO_SETUP_GUIDE.md
-├── backend/                        # FastAPI ingestion API, contract validation & SQLite storage
-│   ├── __init__.py
-│   ├── app.py                      # FastAPI routes (GET /health, POST /telemetry, GET .../latest)
-│   ├── storage.py                  # SQLite schema (init_db, insert_telemetry, get_latest_record)
-│   └── validation.py               # Single-source-of-truth record validator (validate_record)
+├── dev.sh                          # One-command launcher (backend, frontend, serial bridge)
+├── QUICKSTART.md                   # Arduino and browser setup guide
+├── PLATFORMIO_SETUP_GUIDE.md       # PlatformIO setup guide
+├── requirements.txt                # Python packages
+├── backend/
+│   ├── app.py                      # FastAPI routes (REST and WebSocket /ws)
+│   ├── storage.py                  # SQLite schema and queries
+│   ├── validation.py               # Telemetry contract validator
+│   └── ws_manager.py               # WebSocket connection manager
+├── firmware/
+│   ├── platformio.ini              # Board environments (uno, nano, mega, esp32)
+│   ├── lib/proximity/              # Portable C distance classifier
+│   └── src/main.cpp                # Sensor adapters and Serial JSON output
+├── frontend/
+│   ├── vite.config.ts              # Dev server (port 5173) and proxy to port 8000
+│   └── src/                        # React dashboard source code
 ├── tools/
-│   └── validate_telemetry.py       # CLI NDJSON validator reusing backend.validation
+│   ├── serial_bridge.py            # USB Serial to HTTP forwarder
+│   └── validate_telemetry.py       # Offline CLI validator
 ├── tests/
-│   ├── db/
-│   │   └── test_db.py              # SQLite storage layer pytest suite
-│   └── fixtures/                   # Valid, invalid, and live Uno Serial NDJSON captures
-│       ├── README.md
-│       ├── potentiometer-valid.ndjson
-│       ├── telemetry-invalid.ndjson
-│       └── uno-live-capture.ndjson
-├── firmware/                       # PlatformIO firmware (Arduino Uno verified, ESP32 planned)
-│   ├── platformio.ini
-│   ├── lib/proximity/              # Portable C proximity classifier module
-│   └── src/main.cpp                # SensorReading adapter + JSON Serial emitter
-├── c-prac/
-│   └── distance-classifier/        # Standalone portable C classifier & unit tests
-└── arduino_practice/               # Standalone hardware experiments & checkpoints
+│   ├── db/test_db.py               # SQLite tests
+│   ├── fixtures/                   # Valid, invalid, and live NDJSON captures
+│   ├── test_api.py                 # API endpoint tests
+│   ├── test_serial_bridge.py       # Serial bridge tests
+│   └── test_ws.py                  # WebSocket tests
+└── c-prac/distance-classifier/     # Standalone C module and unit tests
 ```
 
 ---
 
-## Shared Telemetry Contract (Schema v1)
+## Telemetry Contract (Schema v1)
 
-Every telemetry record contains **10 required fields**:
+Every telemetry record contains 10 required fields (see [docs/telemetry-contract.md](docs/telemetry-contract.md)):
 
 ```json
 {
@@ -85,7 +99,7 @@ Every telemetry record contains **10 required fields**:
 }
 ```
 
-When accepted by `POST /telemetry`, the backend appends an authoritative UTC receipt timestamp:
+When `POST /telemetry` accepts a record, the backend adds a UTC timestamp:
 
 ```json
 {
@@ -93,66 +107,238 @@ When accepted by `POST /telemetry`, the backend appends an authoritative UTC rec
 }
 ```
 
-### Contract Invariants
-- **Strict types:** `schema_version` (`1`), `sequence` (`>= 0`), and `uptime_ms` (`>= 0`) must be strict integers (booleans rejected).
-- **Non-empty identifiers:** `device_id` and `sensor_id` must be non-empty strings.
-- **Supported sensor metadata:** Currently `sensor_type: "potentiometer"`, `metric: "raw_adc"`, `unit: "count"`.
-- **Quality & value consistency:**
-  - `"quality": "ok"` requires a finite numeric `value` within `[0, 1023]` (`0` and `1023` are valid boundary readings).
-  - `"quality": "unavailable"` requires `"value": null`.
-- **Formatting failure vs. unavailable measurement:**
-  - Sensor read unusable (`is_valid == false`) → firmware emits a complete JSON record with `"quality": "unavailable", "value": null`.
-  - Buffer/formatting failure (`transformToJson()` returns `false`) → firmware emits nothing rather than a truncated line.
+### Supported Sensors
+
+| `sensor_type` | `metric` | `unit` | Valid `value` range (`quality: "ok"`) |
+| :--- | :--- | :--- | :--- |
+| `potentiometer` | `raw_adc` | `count` | `0` – `1023` |
+| `motion` | `motion_detected` | `state` | `0` – `1` |
+| `rain` | `rain_detected` | `state` | `0` – `1` (active-low inverted in firmware) |
+
+### Contract Rules
+
+- `schema_version` (`1`), `sequence` (`>= 0`), and `uptime_ms` (`>= 0`) must be integers. Booleans are rejected.
+- `device_id` and `sensor_id` must be non-empty strings.
+- When `quality` is `"ok"`, `value` must be a number in the valid range for that sensor.
+- When `quality` is `"unavailable"`, `value` must be `null`.
+- The backend never writes invalid records (`400` or `422`) to SQLite.
 
 ---
 
-## Quick Start & Commands
+## Prerequisites
 
-### 1. Firmware (PlatformIO / Arduino Uno)
+- Python 3.11 or newer
+- Node.js and npm
+- PlatformIO (`pio`)
+- Optional: `tmux` (if absent, `./dev.sh` writes logs to `/tmp`)
+
+---
+
+## Installation
+
+### 1. Create the Python Environment
+
+1. Create a virtual environment in `.venv`:
+
 ```bash
-# Compile firmware
-pio run -d firmware
+python3 -m venv .venv
+```
 
-# Flash to connected Arduino Uno
+2. Activate the virtual environment:
+
+```bash
+source .venv/bin/activate
+```
+
+3. Install the Python packages and WebSocket support:
+
+```bash
+pip install -r requirements.txt && pip install websockets
+```
+
+### 2. Install Frontend Packages
+
+1. Install the Node packages for `frontend/`:
+
+```bash
+npm --prefix frontend install
+```
+
+### 3. Upload the Firmware
+
+Warning: Close any Serial Monitor before you upload firmware. Only one program can use the serial port at a time.
+
+1. Open `firmware/src/main.cpp` and uncomment the sensors that you wired inside `loop()`.
+2. Connect the Arduino Uno to your computer with a USB cable.
+3. Compile and upload the firmware:
+
+```bash
 pio run -d firmware -t upload
 ```
 
-### 2. Python Environment & CLI Validator
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install fastapi uvicorn httpx pytest
+---
 
-# Validate NDJSON fixtures & live Uno capture
-python3 tools/validate_telemetry.py tests/fixtures/potentiometer-valid.ndjson
-python3 tools/validate_telemetry.py tests/fixtures/telemetry-invalid.ndjson
-python3 tools/validate_telemetry.py tests/fixtures/uno-live-capture.ndjson
+## Start the Application
+
+### Option A: Use the Launcher Script
+
+1. Run the launcher script from the repository root:
+
+```bash
+./dev.sh
 ```
 
-### 3. FastAPI Backend & Tests
-```bash
-# Run the local API server (http://127.0.0.1:8000 / http://127.0.0.1:8000/docs)
-uvicorn backend.app:app --reload
+The script starts the backend on port `8000`, the frontend on port `5173`, and the serial bridge.
 
-# Run automated pytest suite
-python -m pytest -v
+2. Open `http://localhost:5173` in a browser to view the dashboard.
+3. Open `http://localhost:8000/docs` in a browser to view the API documentation.
+
+### Option B: Start Each Service Manually
+
+1. Start the backend in terminal 1:
+
+```bash
+.venv/bin/python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### 4. Portable C Module Tests
+2. Start the frontend in terminal 2:
+
 ```bash
-cd c-prac/distance-classifier
-gcc -Wall -Wextra -std=c11 proximity.c test_proximity.c -o test && ./test
+npm --prefix frontend run dev
+```
+
+3. Start the serial bridge in terminal 3:
+
+```bash
+.venv/bin/python -m tools.serial_bridge
 ```
 
 ---
 
-## Project Milestones
+## Reconnect the Arduino Without Restarting
 
-- [x] **Milestone A — Portable C & Hardware Foundations:** Pure C proximity classifier (`proximity.c`/`proximity.h`), desktop unit tests, and initial Uno integration.
-- [x] **Milestone B — Telemetry Contract (v1):** Locked 10-field JSON schema, quality/value rules, and sequence semantics.
-- [x] **Milestone C — Modular Firmware JSON Output:** Implemented `SensorReading` boundary, `readPotentiometer()`, and safe `transformToJson()` over Serial.
-- [x] **Milestone D — Python Validator & Live Uno Capture:** Built `tools/validate_telemetry.py`, test fixtures, and validated a 25-record live Uno potentiometer sweep (`tests/fixtures/uno-live-capture.ndjson`).
-- [x] **Milestone E/F — FastAPI Ingestion & SQLite Persistence:** Shared `backend/validation.py`, `POST /telemetry`, SQLite `backend/storage.py`, `GET /devices/{device_id}/sensors/{sensor_id}/latest`, `GET /devices/{device_id}/sensors/{sensor_id}/history`, and `pytest` coverage.
-- [ ] **Milestone G — Live Producer Bridge (In Progress):** Stream real-time records via the tested Serial-to-HTTP bridge (`tools/serial_bridge.py`); ESP32 over Wi-Fi planned.
-- [ ] **Milestone H — Live React/TypeScript Dashboard:** Modular sensor cards, freshness tracking (`ONLINE` / `STALE` / `OFFLINE`), and WebSocket updates.
-- [ ] **Milestone I — Second Sensor Adapter & Cloud Deployment:** Add a second verified sensor and deploy to Render.
+If you unplug and replug the Arduino USB cable, the serial bridge exits.
+The backend and frontend continue to run.
+You do not need to rerun `./dev.sh`.
+
+1. Plug the Arduino USB cable back in.
+2. Run the serial bridge command in the repository root:
+
+```bash
+.venv/bin/python -m tools.serial_bridge
+```
+
+If `(.venv)` is already active in your terminal, you can run:
+
+```bash
+python -m tools.serial_bridge
+```
+
+To select a specific serial port, run:
+
+```bash
+.venv/bin/python -m tools.serial_bridge --port /dev/ttyACM0
+```
+
+---
+
+## API Endpoints
+
+| Method and Path | Function |
+| :--- | :--- |
+| `GET /health` | Returns `{"status": "ok"}`. |
+| `POST /telemetry` | Validates and stores one record, then sends it to `/ws`. |
+| `GET /sensors/latest` | Returns the latest record for each `(device_id, sensor_id)`. |
+| `GET /devices/{device_id}/sensors/{sensor_id}/latest` | Returns the latest record for one sensor. |
+| `GET /devices/{device_id}/sensors/{sensor_id}/history?limit=50` | Returns recent records newest first (`1 <= limit <= 500`). |
+| `WS /ws` | Streams accepted telemetry records in real time. |
+
+---
+
+## Test and Verify Commands
+
+Run the full automated test suite:
+
+```bash
+.venv/bin/python -m pytest -v
+```
+
+Validate offline NDJSON capture files:
+
+```bash
+.venv/bin/python tools/validate_telemetry.py tests/fixtures/potentiometer-valid.ndjson
+```
+
+```bash
+.venv/bin/python tools/validate_telemetry.py tests/fixtures/telemetry-invalid.ndjson
+```
+
+```bash
+.venv/bin/python tools/validate_telemetry.py tests/fixtures/uno-live-capture.ndjson
+```
+
+Send a test record without hardware (while the backend is running):
+
+```bash
+curl -X POST http://127.0.0.1:8000/telemetry \
+  -H "Content-Type: application/json" \
+  -d '{"schema_version":1,"device_id":"node-01","sequence":0,"uptime_ms":1000,"sensor_id":"pot-01","sensor_type":"potentiometer","metric":"raw_adc","value":512,"unit":"count","quality":"ok"}'
+```
+
+Type-check and build the frontend:
+
+```bash
+npm --prefix frontend run build
+```
+
+Compile the firmware without uploading:
+
+```bash
+pio run -d firmware
+```
+
+Run the C distance classifier unit tests:
+
+```bash
+cd c-prac/distance-classifier && gcc -Wall -Wextra -std=c11 proximity.c test_proximity.c -o test && ./test
+```
+
+---
+
+## Debug and Troubleshoot
+
+### View Logs
+
+- With `tmux`: `./dev.sh` opens three panes that show live output. Press `Ctrl+C` in each pane or run `tmux kill-session -t telemetry` to stop.
+- Without `tmux`: Run these commands to watch the log files:
+
+```bash
+tail -f /tmp/telemetry-backend.log
+```
+
+```bash
+tail -f /tmp/telemetry-bridge.log
+```
+
+### Common Problems
+
+| Problem | Cause | Action |
+| :--- | :--- | :--- |
+| `/ws` returns `404` | `websockets` is missing from `.venv`. | Run `.venv/bin/python -m pip install websockets` and restart `uvicorn`. |
+| `No microcontroller detected` | The board is unplugged or uses another port. | Run `ls /dev/ttyACM* /dev/ttyUSB*` and pass `--port`. |
+| `Permission denied` or `Device or resource busy` | Another Serial Monitor is open, or user lacks `dialout`. | Close all Serial Monitors. On Linux, run `sudo usermod -aG dialout $USER` and log in again. |
+| `422 Validation Failed` | The record fails contract rules in `backend/validation.py`. | Check the `errors` array in the HTTP response. |
+| Dashboard shows no cards | The backend is stopped or has no records. | Open `http://localhost:8000/sensors/latest` and check browser DevTools. |
+
+---
+
+## Milestones
+
+- [x] **Milestone A:** Portable C classifier (`proximity.c` and `proximity.h`) and desktop unit tests.
+- [x] **Milestone B:** Telemetry contract v1 (`docs/telemetry-contract.md`).
+- [x] **Milestone C:** Modular firmware adapters (`potentiometer`, `motion`, `rain`) in `firmware/src/main.cpp`.
+- [x] **Milestone D:** Offline CLI validator (`tools/validate_telemetry.py`) and live Uno captures.
+- [x] **Milestone E/F:** FastAPI backend, SQLite storage, history endpoint, and `pytest` CI.
+- [x] **Milestone G:** Serial-to-HTTP bridge (`tools/serial_bridge.py`) and `./dev.sh` launcher.
+- [x] **Milestone H:** React and TypeScript dashboard with WebSocket live updates.
+- [ ] **Milestone I:** Direct ESP32 Wi-Fi telemetry and cloud deployment.

@@ -3,21 +3,25 @@ import type { TelemetryRecord } from '../types/telemetry';
 interface SparklineProps {
   history: TelemetryRecord[];
   unit: string;
+  height?: number;
 }
 
-const WIDTH = 280;
-const HEIGHT = 64;
-const PAD_X = 6;
-const PAD_Y = 8;
+const WIDTH = 360;
+const PAD_X = 8;
+const PAD_Y = 10;
 
-export function Sparkline({ history, unit }: SparklineProps) {
+export function Sparkline({ history, unit, height = 64 }: SparklineProps) {
   const numericValues = history
     .map((r) => r.value)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
   if (numericValues.length === 0) {
     return (
-      <div className="sparkline-empty" aria-label="No numeric readings yet">
+      <div
+        className="sparkline-empty"
+        style={{ height }}
+        aria-label="No numeric readings yet"
+      >
         No numeric history
       </div>
     );
@@ -35,7 +39,7 @@ export function Sparkline({ history, unit }: SparklineProps) {
 
   const mapY = (val: number) => {
     const normalized = (val - rawMin) / span;
-    return HEIGHT - PAD_Y - normalized * (HEIGHT - PAD_Y * 2);
+    return height - PAD_Y - normalized * (height - PAD_Y * 2);
   };
 
   // Split into contiguous valid segments so null (unavailable) readings create visible gaps.
@@ -61,16 +65,17 @@ export function Sparkline({ history, unit }: SparklineProps) {
     <div className="sparkline-wrap">
       <svg
         className="sparkline-svg"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        style={{ height }}
+        viewBox={`0 0 ${WIDTH} ${height}`}
         preserveAspectRatio="none"
         role="img"
         aria-label={`Rolling chart from ${rawMin} to ${rawMax} ${unit}`}
       >
         <line
           x1={PAD_X}
-          y1={HEIGHT - PAD_Y}
+          y1={height - PAD_Y}
           x2={WIDTH - PAD_X}
-          y2={HEIGHT - PAD_Y}
+          y2={height - PAD_Y}
           className="sparkline-baseline"
         />
         {segments.map((seg, idx) => {
@@ -88,7 +93,7 @@ export function Sparkline({ history, unit }: SparklineProps) {
           <circle
             cx={lastPoint.x}
             cy={lastPoint.y}
-            r="3.2"
+            r="3.4"
             className="sparkline-dot"
           />
         )}

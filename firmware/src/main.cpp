@@ -226,3 +226,4 @@ bool transformToJson(const TelemetryRecord* record, char* buffer, size_t bufferS
 }
 
 
+ 

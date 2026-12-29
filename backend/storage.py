@@ -131,3 +131,35 @@ def get_history(device_id: str, sensor_id: str, limit: int = DEFAULT_HISTORY_LIM
     finally:
 
         conn.close()
+
+def get_latest_all_sensors(db_path: str | Path = DEFAULT_DB_PATH) -> list[dict]:
+
+    conn = sqlite3.connect(db_path)
+
+    #query all the devices and sensors records
+    try:
+        conn.row_factory = sqlite3.Row
+
+        cursor = conn.execute(
+            """
+                SELECT schema_version, sequence, uptime_ms, device_id, sensor_id, sensor_type, metric, unit, quality, received_at, value FROM telemetry_records
+                WHERE id IN (SELECT MAX(id)
+                FROM telemetry_records
+                GROUP BY device_id, sensor_id)
+                ORDER BY device_id, sensor_id ASC
+            """
+        )
+
+        rows = cursor.fetchall()
+
+        result = []
+        for row in rows:
+            result.append(dict(row))
+
+        return result
+
+
+
+    finally:
+        conn.close()
+        

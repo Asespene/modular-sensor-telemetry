@@ -289,5 +289,38 @@ def test_unknown_empty_pair(tmp_path: Path, monkeypatch) -> None:
 
 
 
+def test_get_latest_all_sensors(tmp_path: Path, monkeypatch) -> None:
+    db_file = tmp_path / "api_test.db"
+
+    monkeypatch.setattr(app_module, "DB_PATH", db_file)
+
+    with TestClient(app_module.app) as client:
+        response = client.get("/sensors/latest")
+
+        assert response.status_code == 200
+
+        result = response.json()
+
+        assert result == []
 
 
+        client.post("/telemetry", json=make_payload(value=100))
+        client.post("/telemetry", json=make_payload(value=200))
+
+        client.post(
+            "/telemetry",
+            json=make_payload(
+                sensor_id="rain-01",
+                sensor_type="rain",
+                metric="rain_detected",
+                unit="state",
+                value=1,
+            ),
+        )
+
+        latest_all = client.get("/sensors/latest")
+        assert latest_all.status_code == 200
+        records = latest_all.json()
+        assert len(records) == 2
+        by_sensor = {r["sensor_id"]: r["value"] for r in records}
+        assert by_sensor == {"pot-01": 200, "rain-01": 1}

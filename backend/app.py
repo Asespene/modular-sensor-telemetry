@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
 from backend.validation import validate_record
-from backend.storage import DEFAULT_DB_PATH, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT, init_db, insert_telemetry, get_latest_record, get_history
+from backend.storage import DEFAULT_DB_PATH, DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT, init_db, insert_telemetry, get_latest_record, get_history, get_latest_all_sensors
 from backend.ws_manager import ConnectionManager
 
 
@@ -103,4 +103,7 @@ async def webSocket_endpoint(websocket: WebSocket) -> None:
 
         
 
-
+#endpoint for returning the latest record for every sensor in the current database
+@app.get("/sensors/latest")
+async def fetchAllTelemetryLatest() -> list[dict]:
+    return get_latest_all_sensors(DB_PATH)
